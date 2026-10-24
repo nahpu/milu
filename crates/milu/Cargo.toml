@@ -26,10 +26,11 @@ colored.workspace = true
 csv.workspace = true
 indicatif.workspace = true
 log.workspace = true
-nahpu_dl = { workspace = true, features = ["flex", "train"] }
+nahpu_dl = { workspace = true, features = ["flex", "train", "hub"] }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+image.workspace = true
 tempfile.workspace = true

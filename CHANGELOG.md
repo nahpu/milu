@@ -11,4 +11,10 @@
   - `milu embed` writes embeddings as CSV or JSON lines.
   - `milu models info` shows what a model package contains.
   - `milu convert` rewrites weights as burnpack or SafeTensors.
-- Tabular data only for now. Image and text models and ONNX support are planned.
+- Image models (ResNet, MobileNetV2) trained on image folders or extracted NAHPU data
+  packages, with photos labeled by taxon rank (`--rank`).
+- `milu models list` and `milu models pull` download ImageNet-pretrained models from the
+  Hugging Face Hub; `milu models import` converts torchvision or timm checkpoints.
+- `test`, `infer`, and `embed` accept tables, image files, image folders, and NAHPU data
+  packages.
+- Text models and ONNX support are planned.

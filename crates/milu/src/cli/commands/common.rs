@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use clap::Args;
 use nahpu_dl::DeviceKind;
+use nahpu_dl::data::TaxonRank;
 
 /// Default directory for test, inference, and embedding results.
 pub const DEFAULT_RESULTS_DIR: &str = "milu_results";
@@ -25,18 +26,32 @@ pub struct ModelArgs {
     pub batch_size: usize,
 }
 
-/// Tabular input data.
+/// Input data: a CSV or TSV table, images, or an extracted NAHPU data package.
 #[derive(Args, Debug, Clone)]
 pub struct DataArgs {
-    /// CSV or TSV file with a header row.
-    #[arg(short, long, help = "CSV or TSV file with a header row")]
+    /// Input data.
+    #[arg(
+        short,
+        long,
+        help = "CSV/TSV table, image file, image directory, or extracted NAHPU data package"
+    )]
     pub input: PathBuf,
-    /// Column with sample identifiers.
+    /// Column with sample identifiers, for tables.
     #[arg(
         long,
-        help = "Column with sample identifiers; rows are numbered if unset"
+        help = "Column with sample identifiers in a table; rows are numbered if unset"
     )]
     pub id_column: Option<String>,
+    /// Taxon rank used as the label, for NAHPU data packages.
+    #[arg(
+        long,
+        default_value = "species",
+        help = "Taxon rank used as the label in a NAHPU data package"
+    )]
+    pub rank: TaxonRank,
+    /// Only use media of this category, for NAHPU data packages.
+    #[arg(long, help = "Only use media of this category in a NAHPU data package")]
+    pub media_category: Option<String>,
 }
 
 /// Output location.

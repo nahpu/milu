@@ -2,7 +2,6 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use nahpu_dl::data::TabularCsv;
 use nahpu_dl::{
     Architecture, DeviceKind, FineTuneOutcome, FineTuner, LabeledDataset, WeightFormat,
 };
@@ -94,26 +93,14 @@ impl<'a> ModelTraining<'a> {
     }
 
     fn read_dataset(&self, config: &TrainConfig) -> Result<LabeledDataset> {
-        let dataset_config = &config.dataset;
-        files::check_file_exists(&dataset_config.path)?;
-        let mut reader = TabularCsv::new(&dataset_config.path)
-            .with_delimiter(files::detect_delimiter(&dataset_config.path))
-            .with_target_column(&dataset_config.target_column);
-        if let Some(id) = &dataset_config.id_column {
-            reader = reader.with_id_column(id);
-        }
-        if let Some(features) = &dataset_config.feature_columns {
-            reader = reader.with_feature_columns(features.clone());
-        }
-        let dataset = reader
-            .read_labeled(config.model.task)
-            .with_context(|| format!("Failed to read {}", dataset_config.path.display()))?;
+        let path = config.dataset.path();
+        ensure!(path.exists(), "Training data not found: {}", path.display());
+        let dataset = config
+            .dataset
+            .read(config.model.task)
+            .with_context(|| format!("Failed to read {}", path.display()))?;
         if dataset.skipped_rows > 0 {
-            log::warn!(
-                "Skipped {} rows with no `{}` value",
-                dataset.skipped_rows,
-                dataset_config.target_column
-            );
+            log::warn!("Skipped {} samples with no label", dataset.skipped_rows);
         }
         Ok(dataset)
     }
@@ -121,9 +108,15 @@ impl<'a> ModelTraining<'a> {
     fn log_inputs(&self, config: &TrainConfig, dataset: &LabeledDataset) {
         let model = &config.model;
         common::print_field("Config", self.config_path.display());
-        common::print_field("Data", config.dataset.path.display());
+        common::print_field("Data", config.dataset.path().display());
         common::print_field("Samples", dataset.len());
-        common::print_field("Features", dataset.feature_names.len());
+        if !dataset.feature_names.is_empty() {
+            common::print_field("Features", dataset.feature_names.len());
+        }
+        let classes = dataset.class_labels().len();
+        if classes > 0 {
+            common::print_field("Classes", classes);
+        }
         common::print_field("Task", format!("{:?}", model.task));
         if let Some(base) = &model.base_model {
             common::print_field("Base model", base.display());
@@ -143,7 +136,7 @@ impl<'a> ModelTraining<'a> {
     ) -> Result<Vec<PathBuf>> {
         let name = &config.model.name;
         outcome.model.manifest_mut().provenance.dataset =
-            Some(config.dataset.path.display().to_string());
+            Some(config.dataset.path().display().to_string());
         outcome.model.manifest_mut().provenance.created = Some(common::timestamp());
         config
             .output

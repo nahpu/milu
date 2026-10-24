@@ -68,3 +68,51 @@ impl TaskArg {
         }
     }
 }
+
+/// Network architecture choices on the command line.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum ArchArg {
+    /// Multilayer perceptron, for tabular data.
+    #[default]
+    Mlp,
+    /// ResNet-18.
+    Resnet18,
+    /// ResNet-34.
+    Resnet34,
+    /// ResNet-50.
+    Resnet50,
+    /// ResNet-101.
+    Resnet101,
+    /// ResNet-152.
+    Resnet152,
+    /// MobileNetV2, small enough for phones.
+    #[value(name = "mobilenet_v2")]
+    MobilenetV2,
+}
+
+impl ArchArg {
+    /// Converts to a `nahpu_dl` architecture. An MLP gets its input size from the data, so
+    /// `input_dim` is passed in.
+    pub fn to_architecture(self, input_dim: usize) -> nahpu_dl::Architecture {
+        use nahpu_dl::Architecture;
+        match self {
+            Self::Mlp => Architecture::Mlp {
+                input_dim,
+                hidden: vec![64, 32],
+                dropout: 0.1,
+            },
+            Self::Resnet18 => Architecture::ResNet { depth: 18 },
+            Self::Resnet34 => Architecture::ResNet { depth: 34 },
+            Self::Resnet50 => Architecture::ResNet { depth: 50 },
+            Self::Resnet101 => Architecture::ResNet { depth: 101 },
+            Self::Resnet152 => Architecture::ResNet { depth: 152 },
+            Self::MobilenetV2 => Architecture::MobileNetV2,
+        }
+    }
+
+    /// Whether the architecture takes images.
+    pub fn is_image(self) -> bool {
+        !matches!(self, Self::Mlp)
+    }
+}

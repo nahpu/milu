@@ -135,3 +135,140 @@ fn test_missing_config_fails() {
         .status;
     assert!(!status.success());
 }
+
+/// Reddish and bluish PNGs in `root/<class>/`.
+fn write_image_folder(root: &Path, n: u32) {
+    for (class, base) in [("red", [200u8, 40, 40]), ("blue", [40u8, 40, 200])] {
+        let dir = root.join(class);
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..n {
+            let image = image::RgbImage::from_fn(40, 40, |x, y| {
+                let noise = ((x * 7 + y * 13 + i * 31) % 40) as u8;
+                image::Rgb([base[0] + noise, base[1] + noise, base[2] + noise])
+            });
+            image.save(dir.join(format!("{class}_{i}.png"))).unwrap();
+        }
+    }
+}
+
+/// A NAHPU data package with two identified specimen photos.
+fn write_nahpu_package(dir: &Path) {
+    let project = serde_json::json!({
+        "records": {
+            "specimen": [
+                {"uuid": "s1", "speciesID": 1, "museumID": "MVZ 1"},
+                {"uuid": "s2", "speciesID": 2, "museumID": "MVZ 2"}
+            ],
+            "taxonomy": [
+                {"id": 1, "genus": "Rattus", "specificEpithet": "rattus"},
+                {"id": 2, "genus": "Mus", "specificEpithet": "musculus"}
+            ],
+            "media": [
+                {"primaryId": 1, "category": "specimen"},
+                {"primaryId": 2, "category": "specimen"}
+            ],
+            "specimenMedia": [
+                {"specimenUuid": "s1", "mediaId": 1},
+                {"specimenUuid": "s2", "mediaId": 2}
+            ]
+        },
+        "media": [
+            {"sourceId": "media:1", "archivePath": "media/1-a.png"},
+            {"sourceId": "media:2", "archivePath": "media/2-b.png"}
+        ]
+    });
+    std::fs::create_dir_all(dir.join("media")).unwrap();
+    std::fs::write(dir.join("nahpu-project.json"), project.to_string()).unwrap();
+    for name in ["1-a.png", "2-b.png"] {
+        image::RgbImage::from_pixel(40, 40, image::Rgb([90, 120, 30]))
+            .save(dir.join("media").join(name))
+            .unwrap();
+    }
+}
+
+#[test]
+fn test_image_train_test_infer_embed() {
+    let dir = tempfile::tempdir().unwrap();
+    write_image_folder(&dir.path().join("photos"), 6);
+    milu(
+        dir.path(),
+        &[
+            "train",
+            "init",
+            "-i",
+            "photos",
+            "--arch",
+            "mobilenet_v2",
+            "--image-size",
+            "32",
+            "-n",
+            "colors",
+        ],
+    );
+    let config = dir.path().join("milu_train.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    assert!(text.contains("type = \"image_folder\""), "{text}");
+    assert!(text.contains("type = \"mobilenet_v2\""), "{text}");
+    std::fs::write(&config, text.replace("epochs = 50", "epochs = 1")).unwrap();
+    milu(dir.path(), &["train", "run"]);
+
+    let model = "out_models/colors";
+    milu(dir.path(), &["test", "-m", model, "-i", "photos"]);
+    assert!(
+        dir.path()
+            .join("milu_results/colors_confusion_matrix.csv")
+            .is_file()
+    );
+    milu(
+        dir.path(),
+        &["infer", "-m", model, "-i", "photos/red/red_0.png"],
+    );
+    let predictions =
+        std::fs::read_to_string(dir.path().join("milu_results/colors_predictions.csv")).unwrap();
+    assert!(
+        predictions
+            .lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("red_0.png,")
+    );
+
+    write_nahpu_package(&dir.path().join("package"));
+    milu(dir.path(), &["embed", "-m", model, "-i", "package"]);
+    let embeddings =
+        std::fs::read_to_string(dir.path().join("milu_results/colors_embeddings.csv")).unwrap();
+    let ids: Vec<&str> = embeddings
+        .lines()
+        .skip(1)
+        .map(|line| line.split(',').next().unwrap())
+        .collect();
+    assert_eq!(ids, vec!["MVZ 1:1", "MVZ 2:2"]);
+
+    milu(
+        dir.path(),
+        &[
+            "train",
+            "init",
+            "-i",
+            "package",
+            "--rank",
+            "genus",
+            "-c",
+            "nahpu.toml",
+            "--base-model",
+            model,
+        ],
+    );
+    let text = std::fs::read_to_string(dir.path().join("nahpu.toml")).unwrap();
+    assert!(
+        text.contains("type = \"nahpu\"") && text.contains("rank = \"genus\""),
+        "{text}"
+    );
+    assert!(text.contains("strategy = \"head_only\""), "{text}");
+}
+
+#[test]
+fn test_models_list() {
+    let dir = tempfile::tempdir().unwrap();
+    milu(dir.path(), &["models", "list"]);
+}

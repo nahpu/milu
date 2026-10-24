@@ -4,8 +4,8 @@ Deep learning (DL) training tools for NAHPU, designed to simplify custom model t
 
 ## Status
 
-Early development. Tabular models (for example, specimen measurements) work end to end. Image
-models, text models, and ONNX import and export are planned.
+Early development. Tabular models (for example, specimen measurements) and image models (for
+example, specimen photos) work end to end. Text models and ONNX import and export are planned.
 
 milu is the command line front end. Models, data loading, and weight storage live in the
 `nahpu_dl` crate of the [NAHPU API](https://github.com/nahpu/nahpu_api), so the NAHPU app can
@@ -39,7 +39,28 @@ milu infer -m out_models/skull_genus -i new_specimens.csv --id-column catalog
 milu embed -m out_models/skull_genus -i new_specimens.csv --format jsonl
 ```
 
-Results go to `milu_results/`. Run `milu --help` for all options.
+Results go to `milu_results/`.
+
+### Images
+
+Fine-tune an ImageNet-pretrained model on specimen photos. The input can be a folder with one
+sub-directory per class, or an extracted NAHPU data package, where photos are labeled by the
+specimen's taxon:
+
+```bash
+milu models pull resnet18
+```
+
+```bash
+milu train init -i nahpu_package/ --rank genus --base-model out_models/resnet18 -n genus_id
+```
+
+```bash
+milu train run
+```
+
+`milu models list` shows the downloadable models. `milu models import` converts a torchvision
+or timm checkpoint you already have. Run `milu --help` for all options.
 
 ## Etymology
 

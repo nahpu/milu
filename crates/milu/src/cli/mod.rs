@@ -11,7 +11,7 @@ use commands::{MiluCli, MiluSubcommand};
 use crate::core::convert::WeightConversion;
 use crate::core::embed::EmbeddingExtraction;
 use crate::core::infer::ModelInference;
-use crate::core::models::ModelInfo;
+use crate::core::models::{self as model_steps, ModelImport, ModelInfo, ModelPull};
 use crate::core::test::ModelEvaluation;
 use crate::core::train::ModelTraining;
 use crate::core::train::init::TrainInit;
@@ -64,9 +64,15 @@ impl Cli {
             MiluSubcommand::Test(args) => ModelEvaluation::from_arg(args).evaluate(),
             MiluSubcommand::Infer(args) => ModelInference::from_arg(args).infer(),
             MiluSubcommand::Embed(args) => EmbeddingExtraction::from_arg(args).embed(),
-            MiluSubcommand::Models(ModelsSubcommand::Info(args)) => {
-                ModelInfo::from_arg(args).show()
-            }
+            MiluSubcommand::Models(subcommand) => match subcommand {
+                ModelsSubcommand::List => {
+                    model_steps::list_pretrained();
+                    Ok(())
+                }
+                ModelsSubcommand::Pull(args) => ModelPull::from_arg(args).pull(),
+                ModelsSubcommand::Import(args) => ModelImport::from_arg(args).import(),
+                ModelsSubcommand::Info(args) => ModelInfo::from_arg(args).show(),
+            },
             MiluSubcommand::Convert(args) => WeightConversion::from_arg(args).convert(),
         }
     }

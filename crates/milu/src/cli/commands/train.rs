@@ -3,10 +3,11 @@ use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 use nahpu_dl::DeviceKind;
+use nahpu_dl::data::TaxonRank;
 
 use crate::core::train::DEFAULT_MODEL_OUTPUT_DIR;
 use crate::core::train::init::DEFAULT_CONFIG_NAME;
-use crate::types::{TaskArg, WeightFormatArg};
+use crate::types::{ArchArg, TaskArg, WeightFormatArg};
 
 /// `milu train` subcommands.
 #[derive(Subcommand, Debug)]
@@ -23,14 +24,41 @@ pub enum TrainSubcommand {
 #[derive(Args, Debug)]
 pub struct TrainInitArgs {
     /// Training data.
-    #[arg(short, long, help = "Training CSV or TSV file")]
+    #[arg(
+        short,
+        long,
+        help = "CSV/TSV table, image folder (one sub-directory per class), or extracted NAHPU data package"
+    )]
     pub input: PathBuf,
-    /// Column to predict.
-    #[arg(short, long, help = "Column to predict")]
-    pub target: String,
-    /// Column with sample identifiers.
-    #[arg(long, help = "Column with sample identifiers")]
+    /// Column to predict, for tables.
+    #[arg(short, long, help = "Column to predict in a table")]
+    pub target: Option<String>,
+    /// Column with sample identifiers, for tables.
+    #[arg(long, help = "Column with sample identifiers in a table")]
     pub id_column: Option<String>,
+    /// Taxon rank used as the label, for NAHPU data packages.
+    #[arg(
+        long,
+        default_value = "species",
+        help = "Taxon rank used as the label in a NAHPU data package"
+    )]
+    pub rank: TaxonRank,
+    /// Only use media of this category, for NAHPU data packages.
+    #[arg(long, help = "Only use media of this category in a NAHPU data package")]
+    pub media_category: Option<String>,
+    /// Architecture for a new model; ignored with --base-model.
+    #[arg(
+        long,
+        value_enum,
+        help = "Architecture for a new model [default: mlp for tables, resnet18 for images]"
+    )]
+    pub arch: Option<ArchArg>,
+    /// Input image size in pixels.
+    #[arg(
+        long,
+        help = "Input image size in pixels [default: 224, or the base model's]"
+    )]
+    pub image_size: Option<u32>,
     /// Learning task.
     #[arg(long, value_enum, default_value_t = TaskArg::Classification, help = "Learning task")]
     pub task: TaskArg,

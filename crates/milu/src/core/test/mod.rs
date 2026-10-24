@@ -5,8 +5,9 @@ use anyhow::{Context, Result};
 use nahpu_dl::{DeviceKind, DlModel, Evaluator};
 
 use crate::cli::commands::test::TestArgs;
+use crate::helper::data::DataSource;
 use crate::helper::progress::CliProgress;
-use crate::helper::{common, data, files};
+use crate::helper::{common, files};
 
 pub mod reports;
 
@@ -16,12 +17,10 @@ use reports::EvaluationReport;
 pub struct ModelEvaluation<'a> {
     /// Model package directory
     pub model_dir: &'a Path,
-    /// Labeled data file
-    pub input: &'a Path,
-    /// Column with sample identifiers
-    pub id_column: Option<&'a str>,
-    /// Column with the true labels or values
-    pub target: &'a str,
+    /// Labeled input data
+    pub data: DataSource<'a>,
+    /// Column with the true labels or values, for tables
+    pub target: Option<&'a str>,
     /// Compute device
     pub device: DeviceKind,
     /// Samples per batch
@@ -39,9 +38,8 @@ impl<'a> ModelEvaluation<'a> {
     pub fn from_arg(args: &'a TestArgs) -> Self {
         Self {
             model_dir: &args.model.model,
-            input: &args.data.input,
-            id_column: args.data.id_column.as_deref(),
-            target: &args.target,
+            data: DataSource::from_arg(&args.data),
+            target: args.target.as_deref(),
             device: args.model.device,
             batch_size: args.model.batch_size,
             top_k: args.top_k,
@@ -62,8 +60,13 @@ impl<'a> ModelEvaluation<'a> {
         let device = self.device.to_device()?;
         let mut model = DlModel::load(self.model_dir, &device)
             .with_context(|| format!("Failed to load {}", self.model_dir.display()))?;
-        let dataset =
-            data::read_labeled(model.manifest(), self.input, self.id_column, self.target)?;
+        let dataset = self
+            .data
+            .read_labeled(model.manifest(), self.target)
+            .with_context(|| format!("Failed to read {}", self.data.input.display()))?;
+        if dataset.skipped_rows > 0 {
+            log::warn!("Skipped {} samples with no label", dataset.skipped_rows);
+        }
         self.log_inputs(&model, dataset.len());
         let progress = CliProgress::new();
         let report = Evaluator::new(&model)
@@ -84,7 +87,7 @@ impl<'a> ModelEvaluation<'a> {
 
     fn log_inputs(&self, model: &DlModel, n_samples: usize) {
         common::print_field("Model", self.model_dir.display());
-        common::print_field("Data", self.input.display());
+        common::print_field("Data", self.data.input.display());
         common::print_field("Samples", n_samples);
         common::print_field("Task", format!("{:?}", model.manifest().task));
         common::print_field("Device", self.device);

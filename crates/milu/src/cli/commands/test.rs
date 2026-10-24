@@ -12,9 +12,9 @@ pub struct TestArgs {
     /// Labeled data.
     #[command(flatten)]
     pub data: DataArgs,
-    /// Column with the true labels or values.
-    #[arg(short, long, help = "Column with the true labels or values")]
-    pub target: String,
+    /// Column with the true labels or values, for tables.
+    #[arg(short, long, help = "Column with the true labels or values in a table")]
+    pub target: Option<String>,
     /// The `k` of top-k accuracy.
     #[arg(long, default_value_t = nahpu_dl::DEFAULT_TOP_K, help = "The k of top-k accuracy")]
     pub top_k: usize,

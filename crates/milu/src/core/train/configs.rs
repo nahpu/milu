@@ -3,8 +3,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use nahpu_dl::{FineTuneConfig, WeightFormat};
+use nahpu_dl::data::{ImageFolder, NahpuPackage, TaxonRank};
+use nahpu_dl::{FineTuneConfig, LabeledDataset, Task, WeightFormat};
 use serde::{Deserialize, Serialize};
+
+use crate::helper::data::tabular_reader;
 
 /// Contents of a training config (`milu_train.toml`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -34,10 +37,11 @@ impl TrainConfig {
             .with_context(|| format!("Failed to read config {}", path.display()))?;
         let mut config: Self = toml::from_str(&text)
             .with_context(|| format!("Failed to parse config {}", path.display()))?;
-        if config.dataset.path.is_relative()
+        let dataset_path = config.dataset.path_mut();
+        if dataset_path.is_relative()
             && let Some(parent) = path.parent()
         {
-            config.dataset.path = parent.join(&config.dataset.path);
+            *dataset_path = parent.join(&dataset_path);
         }
         Ok(config)
     }
@@ -53,19 +57,90 @@ impl TrainConfig {
     }
 }
 
-/// Training data location and columns.
+/// Training data: a table, an image folder, or a NAHPU data package.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DatasetConfig {
-    /// CSV or TSV file with a header row.
-    pub path: PathBuf,
-    /// Column to predict.
-    pub target_column: String,
-    /// Column with sample identifiers.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id_column: Option<String>,
-    /// Feature columns, in order. All other columns are used when unset.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub feature_columns: Option<Vec<String>>,
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum DatasetConfig {
+    /// CSV or TSV table with a header row.
+    Csv {
+        /// Table file.
+        path: PathBuf,
+        /// Column to predict.
+        target_column: String,
+        /// Column with sample identifiers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id_column: Option<String>,
+        /// Feature columns, in order. All other columns are used when unset.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        feature_columns: Option<Vec<String>>,
+    },
+    /// Directory with one sub-directory of images per class.
+    ImageFolder {
+        /// Root directory.
+        path: PathBuf,
+    },
+    /// Extracted NAHPU data package; images are labeled by specimen taxon.
+    Nahpu {
+        /// Package directory.
+        path: PathBuf,
+        /// Taxon rank used as the label.
+        #[serde(default)]
+        rank: TaxonRank,
+        /// Only use media of this category.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        media_category: Option<String>,
+    },
+}
+
+impl DatasetConfig {
+    /// The data location.
+    pub fn path(&self) -> &Path {
+        match self {
+            Self::Csv { path, .. } | Self::ImageFolder { path } | Self::Nahpu { path, .. } => path,
+        }
+    }
+
+    fn path_mut(&mut self) -> &mut PathBuf {
+        match self {
+            Self::Csv { path, .. } | Self::ImageFolder { path } | Self::Nahpu { path, .. } => path,
+        }
+    }
+
+    /// Reads the labeled dataset.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the data cannot be read or has no labels.
+    pub fn read(&self, task: Task) -> Result<LabeledDataset> {
+        let dataset = match self {
+            Self::Csv {
+                path,
+                target_column,
+                id_column,
+                feature_columns,
+            } => {
+                let mut reader =
+                    tabular_reader(path, id_column.as_deref()).with_target_column(target_column);
+                if let Some(features) = feature_columns {
+                    reader = reader.with_feature_columns(features.clone());
+                }
+                reader.read_labeled(task)?
+            }
+            Self::ImageFolder { path } => ImageFolder::new(path).read_labeled()?,
+            Self::Nahpu {
+                path,
+                rank,
+                media_category,
+            } => {
+                let mut package = NahpuPackage::new(path).with_rank(*rank);
+                if let Some(category) = media_category {
+                    package = package.with_media_category(category);
+                }
+                package.read_labeled()?
+            }
+        };
+        Ok(dataset)
+    }
 }
 
 /// Output settings.
@@ -93,7 +168,7 @@ mod tests {
         let config = TrainConfig {
             milu_version: "0.1.0".to_string(),
             created: "now".to_string(),
-            dataset: DatasetConfig {
+            dataset: DatasetConfig::Csv {
                 path: PathBuf::from("data.csv"),
                 target_column: "species".to_string(),
                 id_column: None,
@@ -105,7 +180,7 @@ mod tests {
         let path = dir.path().join("train.toml");
         config.write(&path).unwrap();
         let read = TrainConfig::from_path(&path).unwrap();
-        assert_eq!(read.dataset.path, dir.path().join("data.csv"));
+        assert_eq!(read.dataset.path(), dir.path().join("data.csv"));
         assert_eq!(read.model, config.model);
     }
 }
