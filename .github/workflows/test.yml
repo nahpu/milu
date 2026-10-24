@@ -1,0 +1,56 @@
+name: Test
+
+on:
+  push:
+    branches: [ "main", "dev" ]
+  pull_request:
+    branches: [ "main", "dev" ]
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      # milu depends on nahpu_dl through a path to the sibling nahpu_api checkout,
+      # so both repositories are checked out side by side.
+      - name: Checkout milu
+        uses: actions/checkout@v6
+        with:
+          path: milu
+
+      - name: Checkout nahpu_api
+        uses: actions/checkout@v6
+        with:
+          repository: nahpu/nahpu_api
+          path: nahpu_api
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        working-directory: milu
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        working-directory: milu
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        working-directory: milu
+        run: cargo test --workspace
+
+      - name: Docs
+        working-directory: milu
+        run: cargo doc --workspace --no-deps

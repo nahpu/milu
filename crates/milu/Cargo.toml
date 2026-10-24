@@ -1,0 +1,35 @@
+[package]
+name = "milu"
+description = "Deep learning training tools for NAHPU"
+readme = "../../README.md"
+keywords = ["cli", "deep-learning", "nahpu", "biodiversity", "fine-tuning"]
+categories = ["command-line-utilities", "science"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[features]
+default = []
+# GPU backends, passed through to nahpu_dl.
+wgpu = ["nahpu_dl/wgpu"]
+cuda = ["nahpu_dl/cuda"]
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+clap.workspace = true
+colored.workspace = true
+csv.workspace = true
+indicatif.workspace = true
+log.workspace = true
+nahpu_dl = { workspace = true, features = ["flex", "train"] }
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
