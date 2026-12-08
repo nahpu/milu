@@ -1,5 +1,7 @@
 # milu
 
+_Machine Intelligence and Learning Utilities_
+
 Deep learning (DL) training tools for NAHPU, designed to simplify custom model training and fine-tuning for NAHPU DL features. 
 
 ## Status
@@ -7,7 +9,7 @@ Deep learning (DL) training tools for NAHPU, designed to simplify custom model t
 Early development. Tabular models (for example, specimen measurements) and image models (for
 example, specimen photos) work end to end. Text models and ONNX import and export are planned.
 
-milu is the command line front end. Models, data loading, and weight storage live in the
+milu is the command-line front end. Models, data loading, and weight storage live in the
 `nahpu_dl` crate of the [NAHPU API](https://github.com/nahpu/nahpu_api), so the NAHPU app can
 run the same models. Until `nahpu_dl` is published, build milu with `nahpu_api` checked out next
 to it (`../nahpu_api`).
